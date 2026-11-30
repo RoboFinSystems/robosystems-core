@@ -1,4 +1,3 @@
-/* global globalThis */
 import {
   afterAll,
   beforeAll,
@@ -24,9 +23,6 @@ const mockWindow = {
     protocol: 'http:',
   },
 }
-
-const originalDocument = (globalThis as any).document
-const originalWindow = (globalThis as any).window
 
 import { cookies } from 'next/headers'
 
@@ -126,13 +122,12 @@ describe('sidebarCookie (Server-side)', () => {
 
 describe('clientSidebarCookie (Client-side)', () => {
   beforeAll(() => {
-    ;(globalThis as any).document = mockDocument as any
-    ;(globalThis as any).window = mockWindow as any
+    vi.stubGlobal('document', mockDocument)
+    vi.stubGlobal('window', mockWindow)
   })
 
   afterAll(() => {
-    ;(globalThis as any).document = originalDocument
-    ;(globalThis as any).window = originalWindow
+    vi.unstubAllGlobals()
   })
 
   beforeEach(() => {
@@ -142,14 +137,13 @@ describe('clientSidebarCookie (Client-side)', () => {
 
   describe('get', () => {
     it('should return default collapsed state on server side', () => {
-      const originalDocument = global.document
-      delete (global as any).document
+      vi.stubGlobal('document', undefined)
 
       const result = clientSidebarCookie.get()
 
       expect(result).toEqual({ isCollapsed: false })
 
-      global.document = originalDocument
+      vi.stubGlobal('document', mockDocument)
     })
 
     it('should return default collapsed state when cookie not found', () => {
@@ -195,13 +189,12 @@ describe('clientSidebarCookie (Client-side)', () => {
 
   describe('set', () => {
     it('should do nothing on server side', () => {
-      const originalDocument = global.document
-      delete (global as any).document
+      vi.stubGlobal('document', undefined)
 
       clientSidebarCookie.set({ isCollapsed: true })
 
       // Should not throw or modify anything
-      global.document = originalDocument
+      vi.stubGlobal('document', mockDocument)
     })
 
     it('should set cookie with HTTP protocol', () => {

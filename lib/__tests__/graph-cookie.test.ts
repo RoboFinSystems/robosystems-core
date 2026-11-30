@@ -1,4 +1,3 @@
-/* global globalThis */
 import {
   afterAll,
   beforeAll,
@@ -18,7 +17,6 @@ vi.mock('next/headers', () => ({
 const mockDocument = {
   cookie: '',
 }
-const originalDocument = (globalThis as any).document
 
 import { cookies } from 'next/headers'
 
@@ -131,11 +129,11 @@ describe('graphCookie (Server-side)', () => {
 
 describe('clientGraphCookie (Client-side)', () => {
   beforeAll(() => {
-    ;(globalThis as any).document = mockDocument as any
+    vi.stubGlobal('document', mockDocument)
   })
 
   afterAll(() => {
-    ;(globalThis as any).document = originalDocument
+    vi.unstubAllGlobals()
   })
 
   beforeEach(() => {
@@ -144,14 +142,13 @@ describe('clientGraphCookie (Client-side)', () => {
 
   describe('get', () => {
     it('should return null on server side', () => {
-      const originalDocument = global.document
-      delete (global as any).document
+      vi.stubGlobal('document', undefined)
 
       const result = clientGraphCookie.get()
 
       expect(result).toBeNull()
 
-      global.document = originalDocument
+      vi.stubGlobal('document', mockDocument)
     })
 
     it('should return null when cookie not found', () => {
