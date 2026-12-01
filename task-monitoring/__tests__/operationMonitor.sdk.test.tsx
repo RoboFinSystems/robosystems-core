@@ -347,6 +347,22 @@ describe('useGraphCreation.createGraph', () => {
     expect(result.current.isLoading).toBe(false)
   })
 
+  it('sends a schema that extends base with no nodes of its own', async () => {
+    net.setHandler(() => json(200, { graph_id: 'kg_new' }))
+    const { result } = renderHook(() => useGraphCreation())
+    const schema = { name: 'scratch', extends: 'base' }
+    await act(async () => {
+      await result.current.createGraph({
+        graph_type: 'generic',
+        graph_name: 'Scratch Pad',
+        custom_schema: schema,
+        org_id: 'org_1',
+      })
+    })
+    const body = await net.requests('POST', '/v1/graphs')[0].clone().json()
+    expect(body.custom_schema).toEqual(schema)
+  })
+
   it('sends entity graph tags at the top level', async () => {
     net.setHandler(() => json(200, { graph_id: 'kg_new' }))
     const { result } = renderHook(() => useGraphCreation())

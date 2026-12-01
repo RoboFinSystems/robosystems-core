@@ -225,18 +225,21 @@ export function useOperationMonitoring(): UseOperationMonitoringResult {
 
 /**
  * The schema of a generic graph. A graph cannot be provisioned without a node
- * table, so a missing schema or one with no nodes is refused before any request.
+ * table, so the API's rule is applied before any request: a schema defines at
+ * least one node, or extends `base`, which brings the base tables with it.
  */
 function genericSchema(graphData: {
   custom_schema?: Record<string, unknown>
 }): Record<string, unknown> {
-  const nodes = graphData.custom_schema?.nodes
-  if (!graphData.custom_schema || !Array.isArray(nodes) || nodes.length === 0) {
+  const schema = graphData.custom_schema
+  const nodes = schema?.nodes
+  const hasNodes = Array.isArray(nodes) && nodes.length > 0
+  if (!schema || (!hasNodes && schema.extends !== 'base')) {
     throw new Error(
-      'A generic graph needs a schema that defines at least one node.'
+      "A generic graph needs a schema that defines at least one node, or extends 'base'."
     )
   }
-  return graphData.custom_schema
+  return schema
 }
 
 /**
@@ -256,7 +259,7 @@ export function useGraphCreation() {
       schema_extensions?: string[]
       /**
        * Generic graphs only, and required for them: the node/relationship
-       * schema to apply, with at least one node.
+       * schema to apply, with at least one node unless it extends `base`.
        */
       custom_schema?: Record<string, unknown>
       create_entity?: boolean
