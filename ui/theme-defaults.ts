@@ -566,7 +566,7 @@ export const themeDefaults = {
         off: 'w-64',
       },
       inner:
-        'h-full overflow-y-auto overflow-x-hidden rounded-sm px-3 py-4 bg-white dark:bg-zinc-950',
+        'h-full overflow-y-auto overflow-x-hidden rounded-sm px-3 py-4 bg-white dark:bg-zinc-950 [scrollbar-width:thin] [scrollbar-color:var(--color-zinc-300)_transparent] dark:[scrollbar-color:var(--color-zinc-700)_transparent]',
     },
     collapse: {
       button:
