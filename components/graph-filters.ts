@@ -80,10 +80,11 @@ export function hasSchemaExtension(extensionName: string) {
  */
 export function hasAnySchemaExtension(...extensionNames: string[]) {
   return (graph: GraphInfo): boolean => {
-    if (!graph.schemaExtensions || graph.schemaExtensions.length === 0) {
+    const extensions = graph.schemaExtensions
+    if (!extensions || extensions.length === 0) {
       return false
     }
-    return extensionNames.some((ext) => graph.schemaExtensions.includes(ext))
+    return extensionNames.some((ext) => extensions.includes(ext))
   }
 }
 
@@ -92,10 +93,11 @@ export function hasAnySchemaExtension(...extensionNames: string[]) {
  */
 export function hasAllSchemaExtensions(...extensionNames: string[]) {
   return (graph: GraphInfo): boolean => {
-    if (!graph.schemaExtensions || graph.schemaExtensions.length === 0) {
+    const extensions = graph.schemaExtensions
+    if (!extensions || extensions.length === 0) {
       return false
     }
-    return extensionNames.every((ext) => graph.schemaExtensions.includes(ext))
+    return extensionNames.every((ext) => extensions.includes(ext))
   }
 }
 

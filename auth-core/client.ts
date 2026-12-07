@@ -230,7 +230,7 @@ export class RoboSystemsAuthClient {
     // Errors are not handled here: the SDK resolves `{ error }` on HTTP
     // failures rather than throwing, so each caller unwraps its own result
     // (`unwrapSdk`) and decides what a given status means.
-    const withAuthHeader = (originalMethod: Function | undefined) => {
+    const withAuthHeader = (originalMethod: Function | undefined): any => {
       if (!originalMethod) return undefined
 
       return async (options: any) => {
@@ -374,8 +374,8 @@ export class RoboSystemsAuthClient {
       success: true,
       message: sdkResponse.message,
       token: sdkResponse.token,
-      expires_in: sdkResponse.expires_in,
-      refresh_threshold: sdkResponse.refresh_threshold,
+      expires_in: sdkResponse.expires_in ?? undefined,
+      refresh_threshold: sdkResponse.refresh_threshold ?? undefined,
     }
   }
 
@@ -536,8 +536,8 @@ export class RoboSystemsAuthClient {
       success: true,
       message: sdkResponse.message,
       token: sdkResponse.token,
-      expires_in: sdkResponse.expires_in,
-      refresh_threshold: sdkResponse.refresh_threshold,
+      expires_in: sdkResponse.expires_in ?? undefined,
+      refresh_threshold: sdkResponse.refresh_threshold ?? undefined,
     }
   }
 
@@ -615,7 +615,7 @@ export class RoboSystemsAuthClient {
       graphId: request.graphId,
       createdAt: sdkResponse.api_key.created_at,
       isActive: sdkResponse.api_key.is_active,
-      lastUsedAt: sdkResponse.api_key.last_used_at,
+      lastUsedAt: sdkResponse.api_key.last_used_at ?? undefined,
       expiresAt: request.expiresAt,
     }
   }
@@ -633,7 +633,7 @@ export class RoboSystemsAuthClient {
       permissions: [], // Not available in the SDK response
       createdAt: apiKey.created_at,
       isActive: apiKey.is_active,
-      lastUsedAt: apiKey.last_used_at,
+      lastUsedAt: apiKey.last_used_at ?? undefined,
     }))
   }
 
@@ -710,8 +710,8 @@ export class RoboSystemsAuthClient {
       success: true,
       message: sdkResponse.message,
       token: sdkResponse.token,
-      expires_in: sdkResponse.expires_in,
-      refresh_threshold: sdkResponse.refresh_threshold,
+      expires_in: sdkResponse.expires_in ?? undefined,
+      refresh_threshold: sdkResponse.refresh_threshold ?? undefined,
     }
   }
 

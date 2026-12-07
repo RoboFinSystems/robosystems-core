@@ -31,7 +31,7 @@ export const Spinner = forwardRef<HTMLSpanElement, SpinnerProps>(
             t.base,
             t.color[color as keyof typeof t.color],
             t.light[mode].base,
-            t.light[mode].color[color as keyof typeof t.color],
+            (t.light[mode].color as Record<string, string>)[color],
             t.size[size as keyof typeof t.size],
             className
           )}
