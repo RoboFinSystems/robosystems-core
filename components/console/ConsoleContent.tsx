@@ -893,8 +893,9 @@ export function ConsoleContent({
     }
     const seconds = (run.duration_ms / 1000).toFixed(1)
     let footer = `Answered by ${run.operator_type} in ${seconds}s · ${new Date(run.finished_at).toLocaleString()}`
-    if (run.credits_consumed > 0) {
-      footer += `\nCredits used: ${run.credits_consumed.toFixed(1)}`
+    const credits = run.credits_consumed ?? 0
+    if (credits > 0) {
+      footer += `\nCredits used: ${credits.toFixed(1)}`
     }
     addResultMessage(run.answer, undefined, undefined, {
       markdown: true,

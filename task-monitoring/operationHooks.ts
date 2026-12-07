@@ -152,7 +152,7 @@ export function useOperationMonitoring(): UseOperationMonitoringResult {
             setState((prev) => ({
               ...prev,
               progress: progress.percent,
-              currentStep: progress.message,
+              currentStep: progress.message ?? null,
               status: 'running',
             }))
           },
@@ -693,7 +693,7 @@ export function useMultipleOperations() {
                 newMap.set(operationId, {
                   ...current,
                   progress: progress.percent,
-                  currentStep: progress.message,
+                  currentStep: progress.message ?? null,
                   status: 'running',
                 })
               }

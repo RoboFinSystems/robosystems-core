@@ -192,7 +192,7 @@ export function EntitySelector<T extends SelectableEntity>({
                     {group.entities.map((entity) => (
                       <EntityDropdownItem
                         key={entity.id}
-                        entity={entity}
+                        entity={entity as T}
                         currentEntity={currentEntity}
                         onEntityChange={handleEntityChange}
                         isDisabled={isLoadingState}
