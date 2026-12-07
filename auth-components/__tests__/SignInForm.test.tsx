@@ -730,6 +730,23 @@ describe('loginErrorMessage', () => {
     )
   })
 
+  it('tells a blocked visitor how long the block has left', () => {
+    expect(
+      loginErrorMessage({
+        status: 429,
+        message: 'Too many failed attempts. Try again in about 12 minutes.',
+      })
+    ).toBe('Too many sign-in attempts. Try again in about 12 minutes.')
+    expect(
+      loginErrorMessage({
+        status: 429,
+        message: 'Too many failed attempts. Try again in about 1 minute.',
+      })
+    ).toBe('Too many sign-in attempts. Try again in about 1 minute.')
+    // A plain rate limit, or an older server, carries no time.
+    expect(loginErrorMessage({ status: 429 })).toMatch(/wait a few minutes/i)
+  })
+
   it('defaults a reached-server auth failure to invalid credentials', () => {
     // 401 with empty body surfaces as the validate-throw (no status).
     expect(

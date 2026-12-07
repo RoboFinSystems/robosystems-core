@@ -92,6 +92,15 @@ describe('login failures map to honest messages', () => {
       loginErrorMessage(await c.login('a@b.c', 'pw').catch((e) => e))
     ).toMatch(/Too many sign-in attempts/)
 
+    net.setHandler(() =>
+      json(429, {
+        detail: 'Too many failed attempts. Try again in about 12 minutes.',
+      })
+    )
+    expect(
+      loginErrorMessage(await c.login('a@b.c', 'pw').catch((e) => e))
+    ).toBe('Too many sign-in attempts. Try again in about 12 minutes.')
+
     net.setHandler(networkDown)
     expect(
       loginErrorMessage(await c.login('a@b.c', 'pw').catch((e) => e))
