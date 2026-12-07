@@ -45,6 +45,12 @@ export function loginErrorMessage(error: unknown): string {
     return 'Unable to reach the server. Check your connection and try again.'
   }
   if (status === 429) {
+    // A timed block says how long is left; without it a person keeps trying,
+    // and each wrong password restarts the block.
+    const minutes = /in about (\d+) minutes?/i.exec(message)?.[1]
+    if (minutes) {
+      return `Too many sign-in attempts. Try again in about ${minutes} minute${minutes === '1' ? '' : 's'}.`
+    }
     return 'Too many sign-in attempts. Please wait a few minutes and try again.'
   }
   if (typeof status === 'number' && status >= 500) {
