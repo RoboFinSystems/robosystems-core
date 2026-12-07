@@ -75,15 +75,9 @@
   animation: graph-dust-far 260s linear infinite;
 }
 
-/* The grid floor (GridFloor.tsx). */
+/* The grid floor (GridFloor.tsx): its lines are drawn in the lead colour. */
 .graph-floor {
-  transform: perspective(900px) rotateX(62deg);
-  background-image:
-    linear-gradient(rgb(var(--graph-1) / 0.6) 2.5px, transparent 2.5px),
-    linear-gradient(90deg, rgb(var(--graph-1) / 0.55) 1px, transparent 1px);
-  background-size: 80px 80px;
-  -webkit-mask-image: linear-gradient(to top, black, transparent 96%);
-  mask-image: linear-gradient(to top, black, transparent 96%);
+  color: rgb(var(--graph-1));
 }
 
 /* A card as a node (NodeGlow.tsx tells it where the pointer is). Every node card wears the
