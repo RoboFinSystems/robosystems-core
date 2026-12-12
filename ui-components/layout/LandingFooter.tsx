@@ -312,11 +312,12 @@ export function LandingFooter({
 
         <div className="mt-8 border-t border-gray-800 pt-8 text-center text-sm text-gray-400">
           <p>&copy; {new Date().getFullYear()} RFS LLC. All rights reserved.</p>
-          {/* Harbinger FinLab is a separate company (it delivers the Finance
-              AI Deployment), so it is credited here rather than listed in the
+          {/* Harbinger FinLab is a separate company (a forward-deployed
+              engineer for finance; its entry scope is the Finance AI
+              Deployment), so it is credited here rather than listed in the
               Company column. */}
           <p className="mt-2">
-            The Finance AI Deployment by{' '}
+            A forward-deployed engineer for finance:{' '}
             <Link
               href="https://harbinger.finance"
               target="_blank"
