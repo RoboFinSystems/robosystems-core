@@ -1,4 +1,4 @@
-import { APP_CONFIGS, getLoginHomeUrl } from './config'
+import { APP_CONFIGS, getLoginHomeUrl, LOGIN_HOME_APP } from './config'
 
 /**
  * Helpers for the centralized login home.
@@ -81,6 +81,12 @@ export interface LoginHomeUrlOptions {
    * the handoff completes only here.
    */
   nonceHash?: string
+  /**
+   * The product app sending the browser to the login home itself (the app
+   * switcher). If the login home has no session of its own, it asks this app
+   * to vouch for the browser; see `buildHomeBridgeUrl`.
+   */
+  fromApp?: string
 }
 
 /** Params the redirect/bridge flow owns; never forwarded verbatim. */
@@ -90,6 +96,7 @@ const OWNED_PARAMS = new Set([
   'return_to',
   'reason',
   'nonce_hash',
+  'from_app',
 ])
 
 /** Build an absolute URL on the login home for the given auth surface. */
@@ -114,5 +121,45 @@ export function buildLoginHomeUrl(
   if (options.nonceHash) {
     url.searchParams.set('nonce_hash', options.nonceHash)
   }
+  if (options.fromApp) {
+    url.searchParams.set('from_app', options.fromApp)
+  }
   return url.toString()
+}
+
+const NONCE_HASH_PATTERN = /^[0-9a-f]{64}$/
+
+/**
+ * The login page of the product app a switch to the login home came from,
+ * asking it for a handoff bound to the nonce the login home just minted. Null
+ * when `fromApp` is not a product app.
+ */
+export function buildHomeBridgeUrl(
+  fromApp: string,
+  nonceHash: string,
+  path?: string | null
+): string | null {
+  if (!Object.hasOwn(APP_CONFIGS, fromApp) || fromApp === LOGIN_HOME_APP) {
+    return null
+  }
+  const url = new URL('/login', APP_CONFIGS[fromApp].url)
+  url.searchParams.set('return_to', buildReturnTo(LOGIN_HOME_APP, path))
+  url.searchParams.set('nonce_hash', nonceHash)
+  return url.toString()
+}
+
+/** A request built by `buildHomeBridgeUrl`, or null for any other visit. */
+export function parseHomeBridgeRequest(
+  params: URLSearchParams
+): { path: string | null; nonceHash: string } | null {
+  const nonceHash = params.get('nonce_hash')
+  const destination = parseReturnTo(params.get('return_to'))
+  if (
+    !nonceHash ||
+    !NONCE_HASH_PATTERN.test(nonceHash) ||
+    destination?.app !== LOGIN_HOME_APP
+  ) {
+    return null
+  }
+  return { path: destination.path, nonceHash }
 }

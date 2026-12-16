@@ -1,12 +1,13 @@
 import { render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LoginRedirector } from '../LoginRedirector'
 
 const handleSSOLogin = vi.fn()
+const getSSORedirectUrl = vi.fn()
 const hasPendingBridge = vi.fn(() => true)
 const mintBrowserNonce = vi.fn(async () => 'ab'.repeat(32))
 vi.mock('../../auth-core/sso', () => ({
-  useSSO: () => ({ handleSSOLogin }),
+  useSSO: () => ({ handleSSOLogin, getSSORedirectUrl }),
   hasPendingBridge: () => hasPendingBridge(),
   mintBrowserNonce: () => mintBrowserNonce(),
 }))
@@ -14,6 +15,7 @@ vi.mock('../../auth-core/sso', () => ({
 const mockIsLoginHome = vi.fn(() => false)
 vi.mock('../../auth-core/config', () => ({
   CURRENT_APP: 'roboledger',
+  LOGIN_HOME_APP: 'robosystems',
   isLoginHome: () => mockIsLoginHome(),
   APP_CONFIGS: {
     robosystems: { url: 'https://robosystems.ai', name: 'robosystems' },
@@ -136,5 +138,54 @@ describe('LoginRedirector', () => {
         value: realLocation,
       })
     }
+  })
+
+  describe('when the login home asks for a handoff', () => {
+    const NONCE_HASH = 'cd'.repeat(32)
+    const search = `?return_to=robosystems%3A%2Fsettings&nonce_hash=${NONCE_HASH}`
+    const replace = vi.fn()
+    const realLocation = window.location
+
+    beforeEach(() => {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: { ...realLocation, search, replace },
+      })
+    })
+    afterEach(() => {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: realLocation,
+      })
+    })
+
+    it('mints one bound to its nonce, without starting a bridge of its own', async () => {
+      const handoff = 'https://robosystems.ai/login?session_id=s1'
+      getSSORedirectUrl.mockResolvedValue(handoff)
+
+      render(<LoginRedirector apiUrl="http://localhost:8000" />)
+
+      await waitFor(() => expect(replace).toHaveBeenCalledWith(handoff))
+      expect(getSSORedirectUrl).toHaveBeenCalledWith(
+        'robosystems',
+        '/settings',
+        { nonceHash: NONCE_HASH }
+      )
+      expect(mintBrowserNonce).not.toHaveBeenCalled()
+    })
+
+    it('with no session here either, ends at the login home form', async () => {
+      getSSORedirectUrl.mockRejectedValue(new Error('401'))
+
+      render(<LoginRedirector apiUrl="http://localhost:8000" />)
+
+      await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
+      const target = new URL(replace.mock.calls[0][0] as string)
+      expect(target.origin).toBe('https://robosystems.ai')
+      expect(target.searchParams.get('reason')).toBe('bridge_failed')
+      expect(target.searchParams.get('return_to')).toBe('robosystems:/settings')
+      // What would send the browser round again.
+      expect(target.searchParams.get('from_app')).toBeNull()
+    })
   })
 })

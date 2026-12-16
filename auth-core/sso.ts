@@ -1,7 +1,12 @@
 import { useMemo } from 'react'
 import { RoboSystemsAuthClient } from './client'
-import { APP_CONFIGS } from './config'
-import { isSafeRelativePath } from './login-home'
+import { APP_CONFIGS, CURRENT_APP, LOGIN_HOME_APP } from './config'
+import {
+  buildHomeBridgeUrl,
+  buildLoginHomeUrl,
+  buildReturnTo,
+  isSafeRelativePath,
+} from './login-home'
 import type { AppConfig, AuthUser } from './types'
 
 /** Where the browser that starts a bridge keeps the nonce it minted. */
@@ -127,6 +132,30 @@ const clearLegacySsoHints = () => {
   }
 }
 
+/**
+ * On the login home: go back to the product app the browser was switched from
+ * for a handoff bound to this browser. Resolves false, leaving the page where
+ * it is, when there is no such app or this browser cannot hold a nonce.
+ *
+ * One round at most: the product app answers with a `session_id` or with
+ * `reason=bridge_failed`, and neither carries `from_app`.
+ */
+export async function startHomeBridge(
+  fromApp: string | null,
+  path?: string | null
+): Promise<boolean> {
+  if (!fromApp || !buildHomeBridgeUrl(fromApp, '')) {
+    return false
+  }
+  const nonceHash = await mintBrowserNonce()
+  const url = nonceHash && buildHomeBridgeUrl(fromApp, nonceHash, path)
+  if (!url) {
+    return false
+  }
+  window.location.replace(url)
+  return true
+}
+
 export class SSOManager {
   private authClient: RoboSystemsAuthClient
 
@@ -161,6 +190,21 @@ export class SSOManager {
     options: SSORedirectUrlOptions = {}
   ): Promise<string> {
     const appConfig = appConfigFor(targetApp)
+
+    // The login home completes only a handoff it started, and has no other
+    // app to start one through. Send the browser there saying where it came
+    // from, and let it come back for a bound handoff if it needs one.
+    if (
+      targetApp === LOGIN_HOME_APP &&
+      !options.nonceHash &&
+      CURRENT_APP !== LOGIN_HOME_APP
+    ) {
+      return buildLoginHomeUrl('login', {
+        returnTo: buildReturnTo(LOGIN_HOME_APP, returnUrl),
+        fromApp: CURRENT_APP,
+      })
+    }
+
     const ssoData = await this.generateSSOToken()
 
     // Step 1: Exchange SSO token for secure session ID, bound to the browser

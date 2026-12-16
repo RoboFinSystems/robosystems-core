@@ -7,7 +7,19 @@ import {
   stubFetch,
   type FetchStub,
 } from '../../test/sdk-fetch'
-import { SSOManager } from '../sso'
+import { SSOManager, startHomeBridge } from '../sso'
+
+// A product app, as the switcher sees it; tests flip it to the login home.
+const current = vi.hoisted(() => ({ app: 'robosystems' }))
+vi.mock('../config', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../config')>()
+  return {
+    ...actual,
+    get CURRENT_APP() {
+      return current.app
+    },
+  }
+})
 
 const ME = { id: 'u1', email: 'a@b.c' }
 const NONCE_HASH = 'ab'.repeat(32)
@@ -117,4 +129,70 @@ describe('the return path travels only in the handoff URL', () => {
     vi.advanceTimersByTime(500)
     expect(loc.href).toBe('/reports')
   })
+})
+
+describe('switching from a product app to the login home', () => {
+  afterEach(() => {
+    current.app = 'robosystems'
+  })
+
+  it('sends the browser there naming the app it left, with no handoff to ignore', async () => {
+    current.app = 'roboinvestor'
+    seedToken('tok')
+
+    await new SSOManager(API).navigateToApp('robosystems', '/settings')
+
+    const url = new URL(loc.href)
+    expect(url.origin + url.pathname).toBe('https://robosystems.ai/login')
+    expect(url.searchParams.get('from_app')).toBe('roboinvestor')
+    expect(url.searchParams.get('return_to')).toBe('robosystems:/settings')
+    expect(url.searchParams.get('session_id')).toBeNull()
+    expect(net.requests('POST', '/v1/auth/sso-token')).toHaveLength(0)
+  })
+
+  it('mints a bound handoff when the login home asks for one', async () => {
+    current.app = 'roboinvestor'
+    seedToken('tok')
+
+    const url = new URL(
+      await new SSOManager(API).getSSORedirectUrl('robosystems', '/settings', {
+        nonceHash: NONCE_HASH,
+      })
+    )
+
+    expect(url.searchParams.get('session_id')).toBe('sess-1')
+    expect(url.searchParams.get('from_app')).toBeNull()
+    const [exchange] = net.requests('POST', '/v1/auth/sso-exchange')
+    expect((await exchange.json()).browser_nonce_hash).toBe(NONCE_HASH)
+  })
+
+  it('the login home asks that app, then completes the handoff it gets back', async () => {
+    const replace = vi.fn()
+    Object.assign(loc, { replace })
+
+    expect(await startHomeBridge('roboinvestor', '/settings')).toBe(true)
+
+    const asked = new URL(replace.mock.calls[0][0] as string)
+    expect(asked.origin + asked.pathname).toBe('https://roboinvestor.ai/login')
+    expect(asked.searchParams.get('nonce_hash')).toMatch(/^[0-9a-f]{64}$/)
+    const nonce = sessionStorage.getItem('sso_browser_nonce')
+    expect(nonce).not.toBe(asked.searchParams.get('nonce_hash'))
+
+    loc.search = '?session_id=sess-1'
+    loc.href = 'https://robosystems.ai/login?session_id=sess-1'
+    expect(await new SSOManager(API).handleSSOLogin()).not.toBeNull()
+    const [complete] = net.requests('POST', '/v1/auth/sso-complete')
+    expect((await complete.json()).browser_nonce).toBe(nonce)
+  })
+
+  it.each([null, 'evilapp', 'robosystems'])(
+    'stays put when the app named is %s',
+    async (fromApp) => {
+      const replace = vi.fn()
+      Object.assign(loc, { replace })
+      expect(await startHomeBridge(fromApp)).toBe(false)
+      expect(replace).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem('sso_browser_nonce')).toBeNull()
+    }
+  )
 })
