@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  buildHomeBridgeUrl,
   buildLoginHomeUrl,
   buildReturnTo,
   isSafeRelativePath,
+  parseHomeBridgeRequest,
   parseReturnTo,
 } from '../login-home'
 
@@ -14,6 +16,7 @@ vi.mock('../config', () => ({
     roboinvestor: { url: 'https://roboinvestor.ai', name: 'roboinvestor' },
   },
   getLoginHomeUrl: () => 'https://robosystems.ai',
+  LOGIN_HOME_APP: 'robosystems',
 }))
 
 describe('isSafeRelativePath', () => {
@@ -138,7 +141,7 @@ describe('buildLoginHomeUrl', () => {
 
   it('forwards foreign params but drops flow-owned ones', () => {
     const incoming = new URLSearchParams(
-      'invite=tok123&session_id=abc&returnUrl=/x&return_to=stale&reason=stale&nonce_hash=stale'
+      'invite=tok123&session_id=abc&returnUrl=/x&return_to=stale&reason=stale&nonce_hash=stale&from_app=roboledger'
     )
     const url = new URL(
       buildLoginHomeUrl('register', {
@@ -149,9 +152,41 @@ describe('buildLoginHomeUrl', () => {
     expect(url.searchParams.get('invite')).toBe('tok123')
     expect(url.searchParams.get('session_id')).toBeNull()
     expect(url.searchParams.get('nonce_hash')).toBeNull()
+    expect(url.searchParams.get('from_app')).toBeNull()
     expect(url.searchParams.get('returnUrl')).toBeNull()
     // Explicit option wins over the stale incoming value
     expect(url.searchParams.get('return_to')).toBe('roboledger')
     expect(url.searchParams.get('reason')).toBeNull()
+  })
+})
+
+describe('the login home asking a product app for a handoff', () => {
+  const HASH = 'ab'.repeat(32)
+
+  it('round-trips the path and the nonce hash', () => {
+    const url = new URL(buildHomeBridgeUrl('roboledger', HASH, '/settings')!)
+    expect(url.origin + url.pathname).toBe('https://roboledger.ai/login')
+    expect(parseHomeBridgeRequest(url.searchParams)).toEqual({
+      path: '/settings',
+      nonceHash: HASH,
+    })
+  })
+
+  it('asks only a known product app, and drops an unsafe path', () => {
+    expect(buildHomeBridgeUrl('evilapp', HASH)).toBeNull()
+    expect(buildHomeBridgeUrl('toString', HASH)).toBeNull()
+    expect(buildHomeBridgeUrl('robosystems', HASH)).toBeNull()
+    const url = new URL(buildHomeBridgeUrl('roboledger', HASH, '//evil.com')!)
+    expect(url.searchParams.get('return_to')).toBe('robosystems')
+  })
+
+  it.each([
+    ['no hash', 'return_to=robosystems'],
+    ['a malformed hash', 'return_to=robosystems&nonce_hash=abc'],
+    ['another app', `return_to=roboledger&nonce_hash=${HASH}`],
+    ['a local return path', `return_to=/reports&nonce_hash=${HASH}`],
+    ['no destination', `nonce_hash=${HASH}`],
+  ])('is not a request with %s', (_label, query) => {
+    expect(parseHomeBridgeRequest(new URLSearchParams(query))).toBeNull()
   })
 })

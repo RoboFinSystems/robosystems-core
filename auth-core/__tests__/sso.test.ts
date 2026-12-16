@@ -9,6 +9,9 @@ vi.mock('../config', () => ({
     app2: { url: 'https://app2.example.com', name: 'App 2' },
   },
   getAppConfig: vi.fn(),
+  getLoginHomeUrl: () => 'https://home.example.com',
+  CURRENT_APP: 'app2',
+  LOGIN_HOME_APP: 'home',
 }))
 
 type MockAuthClient = {

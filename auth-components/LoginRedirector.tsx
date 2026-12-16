@@ -1,11 +1,12 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { CURRENT_APP, isLoginHome } from '../auth-core/config'
+import { CURRENT_APP, isLoginHome, LOGIN_HOME_APP } from '../auth-core/config'
 import {
   buildLoginHomeUrl,
   buildReturnTo,
   isSafeRelativePath,
+  parseHomeBridgeRequest,
 } from '../auth-core/login-home'
 import { hasPendingBridge, mintBrowserNonce, useSSO } from '../auth-core/sso'
 import { BrandSpinner } from '../ui-components'
@@ -21,11 +22,14 @@ export interface LoginRedirectorProps {
 /**
  * Product-app stand-in for the login/register pages under centralized login.
  *
- * Two jobs:
+ * Three jobs:
  * - `?session_id=` present: consume the SSO bridge handoff exactly as the
  *   full login page did. On failure it renders an error with a manual link
  *   to the login home — never an automatic redirect, which with a live
  *   anchor session would loop (login home re-bridges → fails → back again).
+ * - the login home asking for a handoff (the app switcher sent the browser
+ *   there and it had no session): mint one bound to its nonce. On failure
+ *   the login home shows its form.
  * - otherwise: redirect to the login home, upgrading a local `?return_to=`
  *   path to app-qualified form and forwarding foreign query params
  *   (e.g. `invite`) so mailed links keep working.
@@ -35,7 +39,7 @@ export function LoginRedirector({
   apiUrl,
   homePath = '/home',
 }: LoginRedirectorProps) {
-  const { handleSSOLogin } = useSSO(apiUrl)
+  const { handleSSOLogin, getSSORedirectUrl } = useSSO(apiUrl)
   const [bridgeFailed, setBridgeFailed] = useState(false)
   const [misconfigured, setMisconfigured] = useState(false)
   const startedRef = useRef(false)
@@ -82,6 +86,20 @@ export function LoginRedirector({
       return
     }
 
+    const homeBridge = sessionId ? null : parseHomeBridgeRequest(params)
+    if (homeBridge) {
+      const { path, nonceHash } = homeBridge
+      void getSSORedirectUrl(LOGIN_HOME_APP, path ?? undefined, { nonceHash })
+        .catch(() =>
+          buildLoginHomeUrl('login', {
+            returnTo: buildReturnTo(LOGIN_HOME_APP, path),
+            reason: 'bridge_failed',
+          })
+        )
+        .then((url) => window.location.replace(url))
+      return
+    }
+
     const localReturnTo =
       params.get('return_to') ?? (sessionId ? params.get('returnUrl') : null)
     const path =
@@ -109,7 +127,7 @@ export function LoginRedirector({
         })
       )
     })
-  }, [handleSSOLogin, mode, homePath])
+  }, [handleSSOLogin, getSSORedirectUrl, mode, homePath])
 
   if (misconfigured) {
     return (
