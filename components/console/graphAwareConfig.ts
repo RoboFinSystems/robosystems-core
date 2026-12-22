@@ -40,8 +40,9 @@ export interface GraphExampleSet {
 // ── SEC shared repository (base + roboledger reporting; XBRL facts) ──────────
 // Data: XBRL financial facts + filing narrative text for 10,000+ public
 // companies. No prices/macro. Gotchas baked into the queries: anchor on a
-// ticker FIRST, use Element.canonical_concept (not a single qname),
-// has_dimensions:false for consolidated totals, duration_type for
+// ticker FIRST, read the standardized rows (rs-gaap elements, one per concept
+// whatever tag the filer used) with a fiscal_period, which keeps one value per
+// period, has_dimensions:false for consolidated totals, duration_type for
 // income-statement periods vs period_type:'instant' for the balance sheet.
 
 const SEC_EXAMPLE_SET: GraphExampleSet = {
@@ -78,11 +79,11 @@ LIMIT 25`,
     },
     {
       name: 'NVIDIA annual revenue',
-      // canonical_concept normalizes across filers (us-gaap:Revenues vs
+      // rs-gaap:Revenues holds revenue for every US GAAP filer (us-gaap:Revenues vs
       // RevenueFromContractWithCustomer…); has_dimensions:false = consolidated total.
       query: `MATCH (e:Entity {ticker: 'NVDA'})<-[:FACT_HAS_ENTITY]-(f:Fact {has_dimensions: false})-[:FACT_HAS_ELEMENT]->(el:Element),
       (f)-[:FACT_HAS_PERIOD]->(p:Period {duration_type: 'annual'})
-WHERE el.canonical_concept = 'revenue' AND f.numeric_value IS NOT NULL
+WHERE el.qname = 'rs-gaap:Revenues' AND f.fiscal_period = 'FY'
 RETURN e.ticker, p.end_date, f.numeric_value AS revenue
 ORDER BY p.end_date DESC
 LIMIT 10`,
@@ -105,9 +106,9 @@ LIMIT 40`,
       // Balance-sheet items are instantaneous — filter Period {period_type:'instant'}.
       query: `MATCH (e:Entity {ticker: 'AAPL'})<-[:FACT_HAS_ENTITY]-(f:Fact {has_dimensions: false})-[:FACT_HAS_ELEMENT]->(el:Element),
       (f)-[:FACT_HAS_PERIOD]->(p:Period {period_type: 'instant'})
-WHERE el.canonical_concept IN ['total_assets', 'total_liabilities', 'stockholders_equity']
-  AND f.numeric_value IS NOT NULL
-RETURN el.canonical_concept AS line_item, f.numeric_value AS value, p.end_date
+WHERE el.qname IN ['rs-gaap:Assets', 'rs-gaap:Liabilities', 'rs-gaap:StockholdersEquity']
+  AND f.fiscal_period IS NOT NULL
+RETURN DISTINCT el.name AS line_item, f.numeric_value AS value, p.end_date
 ORDER BY p.end_date DESC, line_item
 LIMIT 15`,
     },
@@ -116,10 +117,9 @@ LIMIT 15`,
       query: `MATCH (e:Entity)<-[:FACT_HAS_ENTITY]-(f:Fact {has_dimensions: false})-[:FACT_HAS_ELEMENT]->(el:Element),
       (f)-[:FACT_HAS_PERIOD]->(p:Period {duration_type: 'annual'})
 WHERE e.ticker IN ['AAPL', 'MSFT', 'GOOGL', 'NVDA', 'META']
-  AND el.canonical_concept = 'net_income'
-  AND f.numeric_value IS NOT NULL
-RETURN e.ticker, p.end_date, f.numeric_value AS net_income
-ORDER BY p.end_date DESC, net_income DESC
+  AND el.qname = 'rs-gaap:NetIncomeLoss' AND f.fiscal_period = 'FY'
+RETURN DISTINCT e.ticker AS ticker, p.end_date AS period, f.numeric_value AS net_income
+ORDER BY period DESC, net_income DESC
 LIMIT 25`,
     },
     {
@@ -127,10 +127,10 @@ LIMIT 25`,
       // Pivot two concepts per period, then compute the ratio in Cypher.
       query: `MATCH (e:Entity {ticker: 'NVDA'})<-[:FACT_HAS_ENTITY]-(f:Fact {has_dimensions: false})-[:FACT_HAS_ELEMENT]->(el:Element),
       (f)-[:FACT_HAS_PERIOD]->(p:Period {duration_type: 'annual'})
-WHERE el.canonical_concept IN ['revenue', 'gross_profit'] AND f.numeric_value IS NOT NULL
+WHERE el.qname IN ['rs-gaap:Revenues', 'rs-gaap:GrossProfit'] AND f.fiscal_period = 'FY'
 WITH p.end_date AS period,
-     max(CASE WHEN el.canonical_concept = 'revenue' THEN f.numeric_value END) AS revenue,
-     max(CASE WHEN el.canonical_concept = 'gross_profit' THEN f.numeric_value END) AS gross_profit
+     max(CASE WHEN el.qname = 'rs-gaap:Revenues' THEN f.numeric_value END) AS revenue,
+     max(CASE WHEN el.qname = 'rs-gaap:GrossProfit' THEN f.numeric_value END) AS gross_profit
 WHERE revenue IS NOT NULL AND gross_profit IS NOT NULL
 RETURN period, gross_profit, revenue, gross_profit / revenue AS gross_margin
 ORDER BY period DESC
@@ -138,11 +138,13 @@ LIMIT 10`,
     },
     {
       name: 'NVIDIA revenue by segment (dimensional)',
-      // has_dimensions:true exposes the segment/geography breakdowns.
+      // has_dimensions:true exposes the segment/geography breakdowns. They are on
+      // the filer's own tags: the standardized rows hold consolidated totals only.
       query: `MATCH (e:Entity {ticker: 'NVDA'})<-[:FACT_HAS_ENTITY]-(f:Fact {has_dimensions: true})-[:FACT_HAS_ELEMENT]->(el:Element),
       (f)-[:FACT_HAS_DIMENSION]->(d:Dimension),
       (f)-[:FACT_HAS_PERIOD]->(p:Period {duration_type: 'annual'})
-WHERE el.canonical_concept = 'revenue' AND f.numeric_value IS NOT NULL
+WHERE el.qname IN ['us-gaap:Revenues', 'us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax']
+  AND f.numeric_value IS NOT NULL
 RETURN d.member AS segment, f.numeric_value AS value, p.end_date
 ORDER BY p.end_date DESC, value DESC
 LIMIT 20`,
