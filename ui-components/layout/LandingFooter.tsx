@@ -11,6 +11,27 @@ export interface FooterLink {
   href: string
 }
 
+/**
+ * A third-party attestation badge (an auditor's SOC 2 badge, for example). The
+ * app serves the image file itself and passes its intrinsic size, so the badge
+ * is scaled as a whole and never cropped, recoloured or restyled: issuers'
+ * usage terms generally forbid altering one.
+ */
+export interface FooterAttestation {
+  /** Path or URL of the badge image, as issued. */
+  src: string
+  /** Intrinsic pixel width of the image file. */
+  width: number
+  /** Intrinsic pixel height of the image file. */
+  height: number
+  /** Alt text naming the issuer and what the badge is for. */
+  alt: string
+  /** One line stating what the attestation covers, shown beside the badge. */
+  caption: string
+  /** Where the badge and caption link. Omitted, they are not a link. */
+  href?: string
+}
+
 export interface LandingFooterProps {
   /** Marketing blurb shown under the wordmark — app-specific. */
   tagline: string
@@ -28,6 +49,11 @@ export interface LandingFooterProps {
    * 2026-09-02) passes its own path so the footer sends readers to that lane.
    */
   blogHref?: string
+  /**
+   * An attestation badge shown under the social row, with its caption. Omitted,
+   * nothing is rendered. An external `href` opens in a new tab.
+   */
+  attestation?: FooterAttestation
 }
 
 /** Fixed cross-app ordering for the Applications column. */
@@ -50,6 +76,7 @@ export function LandingFooter({
   productLinks,
   contactModal: ContactModal,
   blogHref,
+  attestation,
 }: LandingFooterProps) {
   const [showContact, setShowContact] = useState(false)
   const current = getAppConfig(CURRENT_APP)
@@ -72,6 +99,18 @@ export function LandingFooter({
   const resolvedBlogHref = blogHref ?? `${companyBase}/blog`
   // A same-site path opens in the same tab; an external site opens in a new one.
   const blogLinkProps = resolvedBlogHref.startsWith('/') ? {} : companyLinkProps
+  const attestationBody = attestation && (
+    <>
+      <Image
+        src={attestation.src}
+        alt={attestation.alt}
+        width={attestation.width}
+        height={attestation.height}
+        className="h-10 w-auto shrink-0"
+      />
+      <span className="text-xs text-gray-400">{attestation.caption}</span>
+    </>
+  )
 
   return (
     <footer className="border-t border-gray-800 bg-zinc-950">
@@ -168,6 +207,22 @@ export function LandingFooter({
                 </svg>
               </Link>
             </div>
+            {attestation &&
+              (attestation.href ? (
+                <Link
+                  href={attestation.href}
+                  {...(attestation.href.startsWith('/')
+                    ? {}
+                    : { target: '_blank', rel: 'noopener noreferrer' })}
+                  className="mt-6 flex max-w-md items-center gap-3 transition-opacity hover:opacity-80"
+                >
+                  {attestationBody}
+                </Link>
+              ) : (
+                <div className="mt-6 flex max-w-md items-center gap-3">
+                  {attestationBody}
+                </div>
+              ))}
           </div>
 
           <div>

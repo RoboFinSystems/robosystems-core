@@ -152,3 +152,64 @@ describe('LandingFooter Substack link', () => {
     }
   )
 })
+
+describe('LandingFooter attestation badge', () => {
+  afterEach(() => {
+    vi.doUnmock('../../../auth-core/config')
+  })
+
+  const attestation = {
+    src: '/images/logos/auditor-badge.png',
+    width: 535,
+    height: 250,
+    alt: 'Auditor SOC 2 Type 2 badge',
+    caption: 'SOC 2 Type II report (Security)',
+  }
+
+  it('renders nothing when no attestation is passed', async () => {
+    await renderAs('robosystems')
+    expect(
+      screen.queryByRole('img', { name: attestation.alt })
+    ).not.toBeInTheDocument()
+  })
+
+  it.each(Object.keys(APPS))(
+    'shows the badge at its intrinsic size with its caption on %s',
+    async (app) => {
+      await renderAs(app, { attestation })
+      const badge = screen.getByRole('img', { name: attestation.alt })
+      expect(badge).toHaveAttribute('width', '535')
+      expect(badge).toHaveAttribute('height', '250')
+      expect(badge.getAttribute('src')).toContain('auditor-badge.png')
+      expect(screen.getByText(attestation.caption)).toBeInTheDocument()
+      // Not a link unless an href is given.
+      expect(badge.closest('a')).toBeNull()
+    }
+  )
+
+  it('links the badge and caption in a new tab for an external href', async () => {
+    await renderAs('roboledger', {
+      attestation: { ...attestation, href: 'https://trust.robosystems.ai' },
+    })
+    const anchor = screen
+      .getByRole('img', { name: attestation.alt })
+      .closest('a')
+    expect(anchor).toHaveAttribute('href', 'https://trust.robosystems.ai')
+    expect(anchor).toHaveAttribute('target', '_blank')
+    expect(anchor).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(
+      within(anchor as HTMLElement).getByText(attestation.caption)
+    ).toBeInTheDocument()
+  })
+
+  it('keeps a same-site href in the same tab', async () => {
+    await renderAs('robosystems', {
+      attestation: { ...attestation, href: '/enterprise' },
+    })
+    const anchor = screen
+      .getByRole('img', { name: attestation.alt })
+      .closest('a')
+    expect(anchor).toHaveAttribute('href', '/enterprise')
+    expect(anchor).not.toHaveAttribute('target')
+  })
+})

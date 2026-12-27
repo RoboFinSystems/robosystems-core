@@ -7,6 +7,7 @@ export { CoreNavbar } from './CoreNavbar'
 export { CoreSidebar, type SidebarItemData } from './CoreSidebar'
 export {
   LandingFooter,
+  type FooterAttestation,
   type FooterLink,
   type LandingFooterProps,
 } from './LandingFooter'

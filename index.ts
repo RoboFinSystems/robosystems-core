@@ -257,6 +257,7 @@ export type {
 // Export commonly used types
 export type {
   AgentType,
+  FooterAttestation,
   FooterLink,
   LandingFooterProps,
   Message,
