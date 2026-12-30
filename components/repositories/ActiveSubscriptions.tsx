@@ -8,8 +8,10 @@ import {
   HiCheckCircle,
   HiCloudDownload,
   HiCreditCard,
+  HiExclamationCircle,
   HiGlobeAlt,
   HiLightningBolt,
+  HiRefresh,
   HiSwitchHorizontal,
   HiTerminal,
   HiXCircle,
@@ -21,7 +23,8 @@ import { useToast } from '../../hooks/use-toast'
 import { useUser } from '../../hooks/use-user'
 import { unwrapSdk } from '../../lib/sdk-errors'
 import { utcDate } from '../../lib/utc-date'
-import { Badge, Button, Card, Spinner } from '../../ui'
+import { Alert, Badge, Button, Card, Spinner } from '../../ui'
+import { heldSeats, seatDate, seatEndsAt, seatState } from './seat-status'
 
 // The id field contains the subscription ID. `trial_ends_at` arrived in
 // @robosystems/client 2.37; the peer range starts below it, so the field is
@@ -49,6 +52,11 @@ export interface ActiveSubscriptionsProps {
    * cancel modal with both period-end and immediate modes.
    */
   onCancel?: (subscription: SubscriptionInfo) => void
+  /**
+   * Called when user clicks "Keep Subscription" on a seat cancelled for the
+   * end of its period. Without it the seat shows only when it ends.
+   */
+  onKeep?: (subscription: SubscriptionInfo) => void
   /** Fallback component to render when there are no active subscriptions */
   emptyState?: React.ReactNode
   /** Shown under the page header, above the subscriptions (e.g. a trial notice) */
@@ -63,6 +71,7 @@ export function ActiveSubscriptions({
   onBilling,
   onBrowse,
   onCancel,
+  onKeep,
   emptyState,
   banner,
 }: ActiveSubscriptionsProps) {
@@ -148,18 +157,9 @@ export function ActiveSubscriptions({
     )
   }
 
-  // A canceled sub stays listed until its access ends: `ends_at`, the period's
-  // end for a cancel at period end, the moment itself for one that ended at
-  // once (an immediate cancel, or one the payment provider ended).
-  const now = new Date()
-  const activeSubscriptions = userSubscriptions.filter((s) => {
-    if (s.status === 'active') return true
-    const endsAt = s.ends_at ?? s.current_period_end
-    if (s.status === 'canceled' && endsAt) {
-      return utcDate(endsAt) > now
-    }
-    return false
-  })
+  // A failed payment or a cancellation that has not run out is still a seat:
+  // dropping it would offer Subscribe, which the API refuses.
+  const activeSubscriptions = heldSeats(userSubscriptions)
 
   if (activeSubscriptions.length === 0) {
     return <>{emptyState}</>
@@ -231,6 +231,10 @@ export function ActiveSubscriptions({
             p.plan.toLowerCase() === subscription.plan_name.toLowerCase()
         )?.features
 
+        const state = seatState(subscription)
+        const endsAt = seatEndsAt(subscription)
+        const hasAccess = state !== 'suspended'
+
         return (
           <Card key={subscription.resource_id}>
             <div className="space-y-6">
@@ -258,8 +262,7 @@ export function ActiveSubscriptions({
                     </div>
                   </div>
                 </div>
-                {subscription.trial_ends_at &&
-                utcDate(subscription.trial_ends_at) > now ? (
+                {state === 'trial' && subscription.trial_ends_at ? (
                   <Badge color="info" icon={HiCheckCircle}>
                     Free trial, ends{' '}
                     {utcDate(subscription.trial_ends_at).toLocaleDateString(
@@ -267,12 +270,35 @@ export function ActiveSubscriptions({
                       { month: 'short', day: 'numeric' }
                     )}
                   </Badge>
+                ) : state === 'ending' && endsAt ? (
+                  <Badge color="warning" icon={HiExclamationCircle}>
+                    Cancelled, ends {seatDate(endsAt)}
+                  </Badge>
+                ) : state === 'payment_failed' ? (
+                  <Badge color="failure" icon={HiExclamationCircle}>
+                    Payment failed
+                  </Badge>
+                ) : state === 'suspended' ? (
+                  <Badge color="failure" icon={HiExclamationCircle}>
+                    Suspended
+                  </Badge>
                 ) : (
                   <Badge color="success" icon={HiCheckCircle}>
-                    Active
+                    {state === 'upgrading' ? 'Changing plan' : 'Active'}
                   </Badge>
                 )}
               </div>
+
+              {(state === 'payment_failed' || state === 'suspended') && (
+                <Alert color="failure" icon={HiExclamationCircle}>
+                  <p className="text-sm">
+                    {state === 'payment_failed'
+                      ? 'The last payment for this subscription failed. You still have access while it is retried.'
+                      : 'Access is suspended until this subscription is paid.'}{' '}
+                    An owner of your organization can update the card.
+                  </p>
+                </Alert>
+              )}
 
               {/* Management Actions */}
               <div className="border-t border-zinc-200 pt-6 dark:border-zinc-700">
@@ -291,7 +317,7 @@ export function ActiveSubscriptions({
                     </Button>
                   )}
 
-                  {onOpenConsole && (
+                  {onOpenConsole && hasAccess && (
                     <Button
                       color="gray"
                       onClick={() =>
@@ -304,7 +330,7 @@ export function ActiveSubscriptions({
                     </Button>
                   )}
 
-                  {onOpenUsage && (
+                  {onOpenUsage && hasAccess && (
                     <Button
                       color="gray"
                       onClick={() => handleOpenUsage(subscription.resource_id)}
@@ -315,7 +341,7 @@ export function ActiveSubscriptions({
                     </Button>
                   )}
 
-                  {onBackups && (
+                  {onBackups && hasAccess && (
                     <Button
                       color="gray"
                       onClick={() =>
@@ -328,7 +354,7 @@ export function ActiveSubscriptions({
                     </Button>
                   )}
 
-                  {onBrowse && (
+                  {onBrowse && (state === 'active' || state === 'trial') && (
                     <Button
                       color="gray"
                       onClick={onBrowse}
@@ -350,7 +376,18 @@ export function ActiveSubscriptions({
                     </Button>
                   )}
 
-                  {onCancel && (
+                  {onKeep && state === 'ending' && (
+                    <Button
+                      color="gray"
+                      onClick={() => onKeep(subscription)}
+                      className="justify-start"
+                    >
+                      <HiRefresh className="mr-2 h-4 w-4" />
+                      Keep Subscription
+                    </Button>
+                  )}
+
+                  {onCancel && state !== 'ending' && state !== 'upgrading' && (
                     <Button
                       color="failure"
                       outline

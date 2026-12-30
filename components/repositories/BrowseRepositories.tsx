@@ -30,6 +30,7 @@ import {
   ModalHeader,
   Spinner,
 } from '../../ui'
+import { heldSeats, seatDate, seatEndsAt, seatState } from './seat-status'
 
 // The id field contains the subscription ID.
 // `trial_ends_at` arrived in @robosystems/client 2.37; the peer range starts
@@ -221,16 +222,11 @@ export function BrowseRepositories({
     }
   }
 
-  const getUserSubscription = (repositoryName: string) => {
-    return userSubscriptions.find(
-      (sub) =>
-        sub.resource_id === repositoryName &&
-        (sub.status === 'active' ||
-          (sub.status === 'canceled' &&
-            sub.ends_at &&
-            utcDate(sub.ends_at) > new Date()))
-    )
-  }
+  // Failed payments and cancellations that have not run out included: the API
+  // refuses a second seat beside the first, so Subscribe is not on offer.
+  const seats = heldSeats(userSubscriptions)
+  const getUserSubscription = (repositoryName: string) =>
+    seats.find((sub) => sub.resource_id === repositoryName)
 
   const handleChangePlan = (
     repoType: string,
@@ -308,10 +304,7 @@ export function BrowseRepositories({
     )
   }
 
-  // Check if user has any active subscriptions
-  const hasActiveSubscriptions = userSubscriptions.some(
-    (sub) => sub.status === 'active'
-  )
+  const hasActiveSubscriptions = seats.length > 0
 
   return (
     <div className="space-y-6">
@@ -400,7 +393,27 @@ export function BrowseRepositories({
                 ? (repoData.trialDays ?? 0)
                 : 0
             const trialEndsAt = userSub?.trial_ends_at
-            const onTrial = !!trialEndsAt && utcDate(trialEndsAt) > new Date()
+            const state = userSub ? seatState(userSub) : null
+            const onTrial = state === 'trial'
+            const endsAt = userSub ? seatEndsAt(userSub) : null
+            // The API changes the plan of an active seat only.
+            const planLocked =
+              state !== null && state !== 'active' && state !== 'trial'
+            const badge =
+              state === 'trial'
+                ? { color: 'info', label: 'Free trial' }
+                : state === 'ending' && endsAt
+                  ? {
+                      color: 'warning',
+                      label: `Cancelled, ends ${seatDate(endsAt)}`,
+                    }
+                  : state === 'payment_failed'
+                    ? { color: 'failure', label: 'Payment failed' }
+                    : state === 'suspended'
+                      ? { color: 'failure', label: 'Suspended' }
+                      : state === 'upgrading'
+                        ? { color: 'info', label: 'Changing plan' }
+                        : { color: 'success', label: 'Active' }
 
             return (
               <Card key={repoType} className="overflow-hidden">
@@ -422,11 +435,15 @@ export function BrowseRepositories({
                     </div>
                     {userSub && (
                       <Badge
-                        color={onTrial ? 'info' : 'success'}
-                        icon={HiCheckCircle}
+                        color={badge.color}
+                        icon={
+                          state === 'active' || state === 'trial'
+                            ? HiCheckCircle
+                            : HiInformationCircle
+                        }
                         size="lg"
                       >
-                        {onTrial ? 'Free trial' : 'Active'} -{' '}
+                        {badge.label} -{' '}
                         {userSub.plan_name.charAt(0).toUpperCase() +
                           userSub.plan_name.slice(1)}
                       </Badge>
@@ -448,6 +465,18 @@ export function BrowseRepositories({
                         or start it sooner from your organization&apos;s
                         Subscriptions tab. Without a card the trial ends and
                         nothing is charged.
+                      </p>
+                    </Alert>
+                  )}
+
+                  {planLocked && (
+                    <Alert color="info" icon={HiInformationCircle}>
+                      <p className="text-sm">
+                        {state === 'ending'
+                          ? 'This subscription is cancelled. Keep it from your subscriptions to change its plan.'
+                          : state === 'upgrading'
+                            ? 'A plan change is being applied.'
+                            : 'The last payment failed. The plan can be changed once it is paid.'}
                       </p>
                     </Alert>
                   )}
@@ -578,6 +607,7 @@ export function BrowseRepositories({
                                       : undefined
                                   )
                                 }
+                                disabled={planLocked}
                                 className="w-full"
                                 size="lg"
                                 color={isUpgrade ? 'purple' : 'blue'}

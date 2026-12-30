@@ -1,6 +1,12 @@
 // A failed subscription read against the real @robosystems/client must not
 // render as "no subscriptions".
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { json, stubFetch, type FetchStub } from '../../../test/sdk-fetch'
 
@@ -261,5 +267,114 @@ describe('a repository that opens with a free trial', () => {
     )
 
     expect(await screen.findByText(/prorated amount/)).toBeInTheDocument()
+  })
+})
+
+describe('a seat that is held but not in good standing', () => {
+  const inDays = (days: number) =>
+    new Date(Date.now() + days * 86_400_000).toISOString().replace('Z', '')
+  const seat = (overrides: object) => ({
+    id: 'sub_1',
+    resource_type: 'repository',
+    resource_id: 'sec',
+    user_id: 'user_owner',
+    plan_name: 'sec-starter',
+    plan_display_name: 'Starter',
+    billing_interval: 'monthly',
+    status: 'active',
+    base_price_cents: 1000,
+    ...overrides,
+  })
+  const listing = (...rows: object[]) =>
+    stubFetch((r) =>
+      r.url.includes('/v1/billing/subscriptions/org_1')
+        ? json(200, rows)
+        : json(200, {})
+    )
+  const renderActive = () => {
+    const actions = { onCancel: vi.fn(), onKeep: vi.fn() }
+    render(
+      <ActiveSubscriptions
+        {...actions}
+        onBrowse={vi.fn()}
+        onOpenConsole={vi.fn()}
+        emptyState={<p>No subscriptions yet</p>}
+      />
+    )
+    return actions
+  }
+  const button = (name: string | RegExp) =>
+    screen.queryByRole('button', { name })
+
+  it.each([
+    ['past_due', 'Payment failed', true],
+    ['unpaid', 'Suspended', false],
+    ['paused', 'Suspended', false],
+  ])(
+    'keeps a %s seat on both screens, and does not offer it for sale',
+    async (status, label, hasAccess) => {
+      listing(seat({ status }))
+      const { onCancel } = renderActive()
+      expect(await screen.findByText(label)).toBeInTheDocument()
+      expect(screen.getByText(/can update the card/)).toBeInTheDocument()
+      expect(button('Change Plan')).toBeNull()
+      expect(button('Console') !== null).toBe(hasAccess)
+      fireEvent.click(button('Cancel Subscription')!)
+      expect(onCancel).toHaveBeenCalledWith(expect.objectContaining({ status }))
+      cleanup()
+
+      render(<BrowseRepositories onViewSubscriptions={vi.fn()} />)
+      expect(
+        await screen.findByText(new RegExp(`^${label}`))
+      ).toBeInTheDocument()
+      expect(button(/Subscribe/)).toBeNull()
+      expect(button('Upgrade to Advanced')).toBeDisabled()
+      expect(button('View My Subscriptions')).toBeInTheDocument()
+    }
+  )
+
+  it('says when a cancelled seat ends, and offers to keep it', async () => {
+    listing(seat({ status: 'canceled', ends_at: inDays(20) }))
+    const { onKeep } = renderActive()
+    expect(await screen.findByText(/^Cancelled, ends/)).toBeInTheDocument()
+    expect(screen.queryByText('Active')).toBeNull()
+    expect(button('Cancel Subscription')).toBeNull()
+    expect(button('Change Plan')).toBeNull()
+    fireEvent.click(button('Keep Subscription')!)
+    expect(onKeep).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'sub_1' })
+    )
+    cleanup()
+
+    render(<BrowseRepositories />)
+    expect(await screen.findByText(/^Cancelled, ends/)).toBeInTheDocument()
+    expect(button('Upgrade to Advanced')).toBeDisabled()
+  })
+
+  it('shows the new seat when one was bought while the old runs out', async () => {
+    listing(
+      seat({ id: 'old', status: 'canceled', ends_at: inDays(5) }),
+      seat({ id: 'new', status: 'active' })
+    )
+    renderActive()
+    expect(await screen.findByText('Active')).toBeInTheDocument()
+    expect(screen.queryByText(/^Cancelled/)).toBeNull()
+  })
+
+  it('offers no action the API refuses during a plan change', async () => {
+    listing(seat({ status: 'upgrading' }))
+    renderActive()
+    expect(await screen.findByText('Changing plan')).toBeInTheDocument()
+    expect(button('Cancel Subscription')).toBeNull()
+    expect(button('Change Plan')).toBeNull()
+  })
+
+  it('leaves an active seat its actions', async () => {
+    listing(seat({}))
+    renderActive()
+    expect(await screen.findByText('Active')).toBeInTheDocument()
+    expect(button('Cancel Subscription')).toBeInTheDocument()
+    expect(button('Change Plan')).toBeInTheDocument()
+    expect(button('Keep Subscription')).toBeNull()
   })
 })
