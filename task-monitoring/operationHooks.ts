@@ -15,13 +15,18 @@ import type {
   OperationResult,
   OperationStatus,
 } from './operationMonitor'
-import { MONITORING_STOPPED, operationMonitor } from './operationMonitor'
+import {
+  isOutcomeUnknown,
+  MONITORING_STOPPED,
+  operationMonitor,
+} from './operationMonitor'
 
 /**
  * Thrown by `startMonitoring` (and so by `createGraph`) when an operation
  * ends in any state but `completed`. `status` is the terminal state;
  * `'cancelled'` with `stopped: true` means monitoring was stopped locally
- * and the operation may still be running.
+ * and the operation may still be running. `'unknown'` means contact with it
+ * was lost: it may still be running or have finished, and is not a failure.
  */
 export class OperationOutcomeError extends Error {
   readonly status: OperationStatus
@@ -47,21 +52,52 @@ export class OperationOutcomeError extends Error {
 const STOPPED_MESSAGE =
   'Stopped monitoring. The operation continues on the server.'
 
+/** What a user is told when contact with an operation was lost. */
+const outcomeUnknownMessage = (whereToLook = 'Reload this page') =>
+  `We lost contact with this task, and it may still be running. ${whereToLook} to see whether it finished before starting it again.`
+
+/** An outcome the SDK could not learn, as its own error; any other as it is. */
+function toOutcomeError(
+  error: unknown,
+  operationId: string,
+  whereToLook?: string
+): unknown {
+  if (!isOutcomeUnknown(error)) return error
+  return new OperationOutcomeError({
+    operation_id: operationId,
+    status: 'unknown',
+    error: outcomeUnknownMessage(whereToLook),
+  })
+}
+
 export interface OperationMonitorState {
   isLoading: boolean
   isMonitoring: boolean // Alias for isLoading for consistency
   progress: number | null
   currentStep: string | null
+  /**
+   * Null when `status` is `'unknown'`: nothing is known to have failed. The
+   * message to show is on the `OperationOutcomeError` the call rejects with.
+   */
   error: string | null
   operationId: string | null
   result: any | null
   status: OperationStatus | null
 }
 
+export interface StartMonitoringOptions {
+  timeout?: number
+  /**
+   * Where the user can see the operation's result, as the start of a
+   * sentence: `Check your list of graphs`. Defaults to `Reload this page`.
+   */
+  whereToLook?: string
+}
+
 export interface UseOperationMonitoringResult extends OperationMonitorState {
   startMonitoring: (
     operationId: string,
-    options?: { timeout?: number }
+    options?: StartMonitoringOptions
   ) => Promise<any>
   cancelOperation: () => Promise<void>
   reset: () => void
@@ -125,7 +161,7 @@ export function useOperationMonitoring(): UseOperationMonitoringResult {
   }, [])
 
   const startMonitoring = useCallback(
-    async (operationId: string, options?: { timeout?: number }) => {
+    async (operationId: string, options?: StartMonitoringOptions) => {
       if (
         currentOperationId.current &&
         currentOperationId.current !== operationId
@@ -183,17 +219,23 @@ export function useOperationMonitoring(): UseOperationMonitoringResult {
           throw new OperationOutcomeError(result)
         }
         return result.result || result
-      } catch (error) {
+      } catch (caught) {
+        const error = toOutcomeError(caught, operationId, options?.whereToLook)
+        const status =
+          error instanceof OperationOutcomeError ? error.status : 'failed'
         const errorMessage =
-          error instanceof Error ? error.message : 'Unknown error'
+          status === 'unknown'
+            ? null
+            : error instanceof Error
+              ? error.message
+              : 'Unknown error'
         setState((prev) => ({
           ...prev,
           isLoading: false,
           isMonitoring: false,
           error: errorMessage,
           result: null,
-          status:
-            error instanceof OperationOutcomeError ? error.status : 'failed',
+          status,
         }))
         throw error
       } finally {
@@ -433,7 +475,8 @@ export function useGraphCreation() {
         if (responseData?.operationId) {
           // Async operation - monitor it
           const result = await operationMonitoring.startMonitoring(
-            responseData.operationId
+            responseData.operationId,
+            { whereToLook: 'Check your list of graphs' }
           )
           setIsCreating(false)
           return result
@@ -664,7 +707,7 @@ export function useMultipleOperations() {
   }, [operations])
 
   const addOperation = useCallback(
-    async (operationId: string, options?: { timeout?: number }) => {
+    async (operationId: string, options?: StartMonitoringOptions) => {
       // Initialize state for this operation
       setOperations((prev) => {
         const newMap = new Map(prev)
@@ -738,9 +781,16 @@ export function useMultipleOperations() {
         })
 
         return result
-      } catch (error) {
+      } catch (caught) {
+        const error = toOutcomeError(caught, operationId, options?.whereToLook)
+        const status =
+          error instanceof OperationOutcomeError ? error.status : 'failed'
         const errorMessage =
-          error instanceof Error ? error.message : 'Unknown error'
+          status === 'unknown'
+            ? null
+            : error instanceof Error
+              ? error.message
+              : 'Unknown error'
         setOperations((prev) => {
           const newMap = new Map(prev)
           const current = newMap.get(operationId)
@@ -751,7 +801,7 @@ export function useMultipleOperations() {
               isMonitoring: false,
               error: errorMessage,
               result: null,
-              status: 'failed',
+              status,
             })
           }
           return newMap

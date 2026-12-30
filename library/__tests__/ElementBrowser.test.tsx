@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ElementBrowser } from '../components/ElementBrowser'
 
@@ -77,5 +77,55 @@ describe('ElementBrowser', () => {
       expect(screen.getByText('us-gaap:Assets')).toBeInTheDocument()
     )
     expect(screen.getByText('Assets')).toBeInTheDocument()
+  })
+
+  describe('paging', () => {
+    // A server holding `count` elements, answering one page at a time.
+    const clientWith = (count: number) =>
+      makeClient({
+        listLibraryElements: vi.fn(
+          async (_graphId: string, { offset = 0, limit = 50 }) =>
+            Array.from(
+              { length: Math.max(0, Math.min(limit, count - offset)) },
+              (_, i) => ({
+                id: `el-${offset + i}`,
+                qname: `x:E${offset + i}`,
+                name: `Element ${offset + i}`,
+                isAbstract: false,
+              })
+            )
+        ),
+      })
+    const button = (name: RegExp) => screen.getByRole('button', { name })
+
+    it('goes back from a short last page, where Next is off', async () => {
+      render(<ElementBrowser {...baseProps} client={clientWith(60) as any} />)
+      await screen.findByText('x:E0')
+      fireEvent.click(button(/next/i))
+      await screen.findByText('x:E59')
+      expect(screen.getByText('51–60')).toBeInTheDocument()
+      expect(button(/next/i)).toBeDisabled()
+
+      fireEvent.click(button(/previous/i))
+      await screen.findByText('x:E0')
+      expect(button(/next/i)).toBeEnabled()
+      expect(button(/previous/i)).toBeDisabled()
+    })
+
+    it('goes back from the empty page after an exact multiple', async () => {
+      render(<ElementBrowser {...baseProps} client={clientWith(50) as any} />)
+      await screen.findByText('x:E0')
+      fireEvent.click(button(/next/i))
+      await screen.findByText('No more elements.')
+      expect(button(/next/i)).toBeDisabled()
+      fireEvent.click(button(/previous/i))
+      await screen.findByText('x:E0')
+    })
+
+    it('shows no pager when everything fits on one page', async () => {
+      render(<ElementBrowser {...baseProps} client={clientWith(3) as any} />)
+      await screen.findByText('x:E0')
+      expect(screen.queryByRole('button', { name: /next/i })).toBeNull()
+    })
   })
 })

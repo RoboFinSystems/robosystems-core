@@ -1,5 +1,6 @@
 // SSE operation monitoring against the real @robosystems/client
 // OperationClient / SSEClient, with EventSource replaced by a scripted fake.
+import { OperationClient } from '@robosystems/client/clients'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -12,6 +13,7 @@ import {
 import {
   OperationOutcomeError,
   useGraphCreation,
+  useMultipleOperations,
   useOperationMonitoring,
 } from '../operationHooks'
 import {
@@ -431,5 +433,89 @@ describe('useGraphCreation.createGraph', () => {
     expect((outcome as Error).message).toBe(
       'resource_config.custom_schema: nodes required'
     )
+  })
+})
+
+describe('an operation whose outcome is unknown', () => {
+  // What a client with `OperationOutcomeUnknownError` rejects with. Built by
+  // name, as the installed client does not export the class.
+  const lostContact = () =>
+    Object.assign(new Error('Operation stream failed (down)'), {
+      name: 'OperationOutcomeUnknownError',
+    })
+
+  beforeEach(() => {
+    vi.spyOn(OperationClient.prototype, 'monitorOperation').mockRejectedValue(
+      lostContact()
+    )
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const expectUnknown = (outcome: unknown) => {
+    expect(outcome).toBeInstanceOf(OperationOutcomeError)
+    expect(outcome).toMatchObject({ status: 'unknown', operationId: OP })
+    expect((outcome as Error).message).toMatch(/may still be running/)
+    expect((outcome as Error).message).not.toMatch(/fail/i)
+  }
+
+  it('useOperationMonitoring does not report a failure', async () => {
+    const { result } = renderHook(() => useOperationMonitoring())
+    let outcome: unknown
+    await act(async () => {
+      outcome = await result.current.startMonitoring(OP).catch((e) => e)
+    })
+    expectUnknown(outcome)
+    expect((outcome as Error).message).toMatch(/Reload this page/)
+    expect(result.current).toMatchObject({
+      status: 'unknown',
+      error: null,
+      isLoading: false,
+      isMonitoring: false,
+    })
+  })
+
+  it('useMultipleOperations does not report a failure', async () => {
+    const { result } = renderHook(() => useMultipleOperations())
+    let outcome: unknown
+    await act(async () => {
+      outcome = await result.current.addOperation(OP).catch((e) => e)
+    })
+    expectUnknown(outcome)
+    expect(result.current.operations[0]).toMatchObject({
+      status: 'unknown',
+      error: null,
+      isLoading: false,
+    })
+  })
+
+  it('createGraph sends the user to their graphs', async () => {
+    net.setHandler(() => json(202, { operationId: OP, status: 'pending' }))
+    const { result } = renderHook(() => useGraphCreation())
+    let outcome: unknown
+    await act(async () => {
+      outcome = await result.current
+        .createGraph({ graph_type: 'entity', graph_name: 'Acme' } as any)
+        .catch((e) => e)
+    })
+    expectUnknown(outcome)
+    expect((outcome as Error).message).toMatch(/Check your list of graphs/)
+    expect(result.current.isLoading).toBe(false)
+    expect(result.current.error).toBeNull()
+  })
+
+  it('any other rejection is still a failure', async () => {
+    vi.mocked(OperationClient.prototype.monitorOperation).mockRejectedValue(
+      new Error('Operation timeout after 5ms')
+    )
+    const { result } = renderHook(() => useOperationMonitoring())
+    await act(async () => {
+      await result.current.startMonitoring(OP).catch(() => undefined)
+    })
+    expect(result.current).toMatchObject({
+      status: 'failed',
+      error: 'Operation timeout after 5ms',
+    })
   })
 })

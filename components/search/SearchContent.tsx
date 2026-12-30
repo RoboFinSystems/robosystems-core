@@ -22,6 +22,8 @@ import type { SearchConfig } from './types'
 
 const PAGE_SIZE = 20
 
+type SearchCriteria = Omit<SDK.SearchRequest, 'size' | 'offset'>
+
 export function SearchContent({ config }: { config: SearchConfig }) {
   const { state: graphState } = useGraphContext()
   const graphId = graphState.currentGraphId
@@ -42,6 +44,9 @@ export function SearchContent({ config }: { config: SearchConfig }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [searchedQuery, setSearchedQuery] = useState('')
+  // The search whose results are on screen. Paging repeats it, whatever has
+  // been typed or picked since.
+  const [searched, setSearched] = useState<SearchCriteria | null>(null)
 
   // Document stats
   const [docCount, setDocCount] = useState<number | null>(null)
@@ -90,14 +95,15 @@ export function SearchContent({ config }: { config: SearchConfig }) {
     setTotal(0)
     setOffset(0)
     setSearchedQuery('')
+    setSearched(null)
     setError(null)
     setExpandedDocId(null)
     setSectionContent(null)
   }, [graphId])
 
-  const handleSearch = useCallback(
-    async (newOffset = 0) => {
-      if (!graphId || !query.trim()) return
+  const runSearch = useCallback(
+    async (criteria: SearchCriteria, newOffset: number) => {
+      if (!graphId) return
 
       const seq = ++searchSeq.current
       sectionSeq.current++
@@ -107,24 +113,9 @@ export function SearchContent({ config }: { config: SearchConfig }) {
       setSectionContent(null)
 
       try {
-        const body: Record<string, unknown> = {
-          query: query.trim(),
-          size: PAGE_SIZE,
-          offset: newOffset,
-        }
-
-        if (sourceType) body.source_type = sourceType
-        if (entity) body.entity = entity
-        if (formType) body.form_type = formType
-        if (fiscalYear) {
-          const parsed = parseInt(fiscalYear, 10)
-          if (Number.isFinite(parsed)) body.fiscal_year = parsed
-        }
-        if (semantic) body.semantic = true
-
         const res = await SDK.searchDocuments({
           path: { graph_id: graphId },
-          body: body as SDK.SearchRequest,
+          body: { ...criteria, size: PAGE_SIZE, offset: newOffset },
         })
         if (seq !== searchSeq.current) return
 
@@ -134,6 +125,7 @@ export function SearchContent({ config }: { config: SearchConfig }) {
           setTotal(data.total)
           setOffset(newOffset)
           setSearchedQuery(data.query)
+          setSearched(criteria)
         } else {
           setError('Search failed. Please try again.')
         }
@@ -144,8 +136,22 @@ export function SearchContent({ config }: { config: SearchConfig }) {
         if (seq === searchSeq.current) setLoading(false)
       }
     },
-    [graphId, query, sourceType, entity, formType, fiscalYear, semantic]
+    [graphId]
   )
+
+  const handleSearch = () => {
+    if (!query.trim()) return
+    const criteria: SearchCriteria = { query: query.trim() }
+    if (sourceType) criteria.source_type = sourceType
+    if (entity) criteria.entity = entity
+    if (formType) criteria.form_type = formType
+    if (fiscalYear) {
+      const parsed = parseInt(fiscalYear, 10)
+      if (Number.isFinite(parsed)) criteria.fiscal_year = parsed
+    }
+    if (semantic) criteria.semantic = true
+    void runSearch(criteria, 0)
+  }
 
   const handleExpand = async (docId: string) => {
     const seq = ++sectionSeq.current
@@ -230,7 +236,7 @@ export function SearchContent({ config }: { config: SearchConfig }) {
           <SearchBar
             query={query}
             onQueryChange={setQuery}
-            onSearch={() => handleSearch(0)}
+            onSearch={handleSearch}
             loading={loading}
             placeholder={config.placeholder}
           />
@@ -409,7 +415,9 @@ export function SearchContent({ config }: { config: SearchConfig }) {
             offset={offset}
             pageSize={PAGE_SIZE}
             loading={loading}
-            onPageChange={handleSearch}
+            onPageChange={(newOffset) => {
+              if (searched) void runSearch(searched, newOffset)
+            }}
           />
         </div>
       )}

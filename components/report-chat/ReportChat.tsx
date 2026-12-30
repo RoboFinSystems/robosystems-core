@@ -17,6 +17,8 @@ import { type ReactNode, useCallback, useRef, useState } from 'react'
 import { HiChevronDown, HiChevronRight, HiSparkles } from 'react-icons/hi'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { rehypeImagesAsText } from '../../lib/markdown-images'
+import { runStopNotice } from '../../lib/operator-run'
 import { Spinner } from '../../ui'
 import { anchoredMessage, errorDetail } from './anchor'
 
@@ -53,6 +55,8 @@ interface Turn {
   text: string
   error?: boolean
   credits?: number | null
+  /** Set when the run stopped before it was done. */
+  notice?: string | null
 }
 
 const MARKDOWN_CLASS =
@@ -133,6 +137,7 @@ export function ReportChat({
             role: 'assistant',
             text: result.content || '(no answer returned)',
             credits: typeof credits === 'number' ? credits : null,
+            notice: runStopNotice(result.metadata),
           },
         ])
       } catch (e) {
@@ -233,11 +238,19 @@ export function ReportChat({
                       turn.text
                     ) : (
                       <div className={MARKDOWN_CLASS}>
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          rehypePlugins={[rehypeImagesAsText]}
+                        >
                           {turn.text}
                         </ReactMarkdown>
                       </div>
                     )}
+                    {turn.notice ? (
+                      <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                        {turn.notice}
+                      </div>
+                    ) : null}
                     {typeof turn.credits === 'number' ? (
                       <div className="mt-1 text-xs text-zinc-400">
                         {turn.credits.toFixed(1)} credits

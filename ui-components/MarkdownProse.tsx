@@ -1,6 +1,7 @@
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { twMerge } from 'tailwind-merge'
+import { rehypeImagesAsText } from '../lib/markdown-images'
 
 export interface MarkdownProseProps {
   /** Markdown source. */
@@ -35,6 +36,7 @@ export function MarkdownProse({
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeImagesAsText]}
         components={{
           table: ({ children: tableChildren }) => (
             <div className="overflow-x-auto">

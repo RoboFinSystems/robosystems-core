@@ -124,6 +124,11 @@ export function ElementBrowser({
     onTaxonomyChange?.(id)
   }
 
+  // The API returns no total, so a full page is the only sign of another one.
+  const pageIsFull = elements.length === PAGE_SIZE
+  const showPager =
+    !searchMode && state === 'ready' && (offset > 0 || pageIsFull)
+
   const showTaxonomyDropdown = taxonomies && onTaxonomyChange
 
   return (
@@ -186,7 +191,9 @@ export function ElementBrowser({
 
         {state === 'ready' && elements.length === 0 && (
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            No elements match these filters.
+            {offset > 0
+              ? 'No more elements.'
+              : 'No elements match these filters.'}
           </p>
         )}
 
@@ -237,7 +244,7 @@ export function ElementBrowser({
           })}
         </ul>
 
-        {!searchMode && state === 'ready' && elements.length === PAGE_SIZE && (
+        {showPager && (
           <div className="flex shrink-0 justify-between pt-2">
             <Button
               size="xs"
@@ -248,11 +255,13 @@ export function ElementBrowser({
               ← Previous
             </Button>
             <span className="self-center text-xs text-gray-500 dark:text-gray-400">
-              {offset + 1}–{offset + elements.length}
+              {elements.length > 0 &&
+                `${offset + 1}–${offset + elements.length}`}
             </span>
             <Button
               size="xs"
               color="gray"
+              disabled={!pageIsFull}
               onClick={() => setOffset(offset + PAGE_SIZE)}
             >
               Next →
