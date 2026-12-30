@@ -2,6 +2,7 @@
 
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { rehypeImagesAsText } from '../../lib/markdown-images'
 
 /**
  * Renders a natural-language console answer as GitHub-flavored markdown, themed
@@ -16,6 +17,7 @@ export function ConsoleMarkdown({ content }: { content: string }) {
     <div className="leading-relaxed text-cyan-400">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeImagesAsText]}
         components={{
           h1: ({ children }) => (
             <h1 className="mt-4 mb-2 text-base font-bold text-cyan-300 first:mt-0">

@@ -13,6 +13,7 @@ import {
   readGraphWrites,
   type GraphWrite,
 } from '../../lib/graph-writes'
+import { runStopNotice } from '../../lib/operator-run'
 import { ConsoleMarkdown } from './ConsoleMarkdown'
 import { ProgressiveText } from './ProgressiveText'
 import type { ConsoleConfig, TerminalMessage } from './types'
@@ -41,13 +42,40 @@ function isNumericValue(value: any): boolean {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
-function formatCell(value: any): string {
-  if (value === null || value === undefined) return '—'
-  if (typeof value === 'number') {
-    return Number.isInteger(value)
-      ? value.toLocaleString()
-      : value.toLocaleString(undefined, { maximumFractionDigits: 2 })
+// Columns that name a calendar or fiscal year: `r.fiscal_year_focus`, `year`,
+// `fiscalYear`. Only the name decides: 2024 in any other column is a quantity,
+// and an amount in a column like `prior_year` keeps its separators.
+const YEAR_COLUMN =
+  /^((fiscal|calendar|filing|report|reporting|tax|start|end)_?)?year(_?focus)?$/i
+
+function formatNumber(value: number, column: string): string {
+  if (Number.isInteger(value)) {
+    const name = column.slice(column.lastIndexOf('.') + 1)
+    return value.toLocaleString(undefined, {
+      useGrouping: !YEAR_COLUMN.test(name),
+    })
   }
+  // Two places suit an amount, but would turn a rate of 0.0725 into 0.07.
+  const size = Math.abs(value)
+  if (size < 1) {
+    // Six places at most: a balance that nets to zero in floating point is
+    // 0, not the residue.
+    return value.toLocaleString(undefined, {
+      maximumSignificantDigits: 4,
+      maximumFractionDigits: 6,
+      roundingPriority: 'lessPrecision',
+      signDisplay: 'negative',
+    })
+  }
+  return value.toLocaleString(undefined, {
+    maximumFractionDigits: size < 100 ? 4 : 2,
+  })
+}
+
+/** One result cell as the console table shows it. The CSV keeps raw values. */
+export function formatCell(value: any, column: string): string {
+  if (value === null || value === undefined) return '—'
+  if (typeof value === 'number') return formatNumber(value, column)
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
 }
@@ -641,12 +669,8 @@ export function ConsoleContent({
         footer += `\nCredits used: ${Number(creditsUsed).toFixed(1)}`
       }
       // A run cut short still answers, so say it stopped early.
-      if (metadata.hit_credit_ceiling) {
-        footer +=
-          '\nStopped at the credit limit for this request; the work may be incomplete'
-      } else if (metadata.hit_step_limit) {
-        footer += '\nStopped at the step limit; the work may be incomplete'
-      }
+      const stopNotice = runStopNotice(metadata)
+      if (stopNotice) footer += `\n${stopNotice}`
 
       // Natural-language answers come back as enriched markdown, so render them
       // as such and keep the query-stats footer separate (its line breaks would
@@ -1321,7 +1345,7 @@ export function ConsoleContent({
                                             : 'text-gray-400'
                                         } ${isNull ? 'text-gray-600' : ''}`}
                                       >
-                                        {formatCell(value)}
+                                        {formatCell(value, key)}
                                       </td>
                                     )
                                   }

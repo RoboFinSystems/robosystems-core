@@ -135,4 +135,32 @@ describe('ReportChat', () => {
     await waitFor(() => screen.getByText('Error: Network down'))
     expect(executeQuery.mock.results[0]?.type).toBe('throw')
   })
+
+  it.each([
+    ['hit_step_limit', 'Stopped at the step limit; the work may be incomplete'],
+    [
+      'hit_credit_ceiling',
+      'Stopped at the credit limit for this request; the work may be incomplete',
+    ],
+  ])('says so under an answer cut short by %s', async (flag, notice) => {
+    executeQuery.mockResolvedValueOnce({
+      content: 'Partial.',
+      metadata: { [flag]: true },
+    } as any)
+    renderChat()
+    fireEvent.click(screen.getByText('Summarize this filing'))
+    expect(await screen.findByText('Partial.')).toBeInTheDocument()
+    expect(screen.getByText(notice)).toBeInTheDocument()
+  })
+
+  it('adds no notice to an answer that ran to the end', async () => {
+    executeQuery.mockResolvedValueOnce({
+      content: 'Complete.',
+      metadata: { hit_step_limit: false, hit_credit_ceiling: false },
+    } as any)
+    renderChat()
+    fireEvent.click(screen.getByText('Summarize this filing'))
+    expect(await screen.findByText('Complete.')).toBeInTheDocument()
+    expect(screen.queryByText(/may be incomplete/)).toBeNull()
+  })
 })

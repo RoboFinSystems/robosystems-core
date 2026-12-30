@@ -1,6 +1,7 @@
 import React from 'react'
 import { FaClock, FaSpinner } from 'react-icons/fa'
 import ReactMarkdown from 'react-markdown'
+import { rehypeImagesAsText } from '../../lib/markdown-images'
 import { Card, Progress } from '../../ui'
 import type { Message } from './types'
 
@@ -36,6 +37,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => (
       </div>
 
       <ReactMarkdown
+        rehypePlugins={[rehypeImagesAsText]}
         components={{
           code: ({ className, children, ...props }: any) => {
             const match = /language-(\w+)/.exec(className || '')

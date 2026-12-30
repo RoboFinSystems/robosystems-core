@@ -19,7 +19,7 @@ const getSDKExtensions = async () => {
 }
 
 export type OperationStatus =
-  'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
+  'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'unknown'
 
 export interface OperationEvent {
   event: string
@@ -59,6 +59,15 @@ export interface OperationMonitorOptions {
 
 /** Error message on a result whose monitoring was stopped locally. */
 export const MONITORING_STOPPED = 'Monitoring stopped'
+
+/**
+ * Whether the SDK gave up on an operation without learning how it ended; it
+ * may still be running. Matched by name: a client that predates the class
+ * does not export it.
+ */
+export function isOutcomeUnknown(error: unknown): boolean {
+  return error instanceof Error && error.name === 'OperationOutcomeUnknownError'
+}
 
 interface ActiveOperation {
   client: { closeAll: () => void } | null
@@ -104,7 +113,9 @@ export class OperationMonitor {
   }
 
   /**
-   * Monitor an operation using SSE streaming
+   * Monitor an operation using SSE streaming. Rejects, without calling
+   * `onError`, when the SDK cannot tell how the operation ended
+   * (`isOutcomeUnknown`).
    */
   async monitorOperation({
     operationId,
