@@ -473,7 +473,7 @@ export function BrowseRepositories({
                     <Alert color="info" icon={HiInformationCircle}>
                       <p className="text-sm">
                         {state === 'ending'
-                          ? 'This subscription is cancelled. Keep it from your subscriptions to change its plan.'
+                          ? 'This subscription is cancelled. Its plan can be changed only if the cancellation is taken back first.'
                           : state === 'upgrading'
                             ? 'A plan change is being applied.'
                             : 'The last payment failed. The plan can be changed once it is paid.'}
