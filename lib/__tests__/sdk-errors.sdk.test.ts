@@ -74,6 +74,22 @@ describe('unwrapSdk', () => {
     }
   })
 
+  it('joins the error and the resolution of a refusal', async () => {
+    net.setHandler(() =>
+      json(409, {
+        detail: { error: 'Already loaded.', resolution: 'Rebuild it.' },
+      })
+    )
+    const result = await getGraphs()
+    try {
+      unwrapSdk(result)
+      throw new Error('expected a throw')
+    } catch (e) {
+      expect((e as ApiError).status).toBe(409)
+      expect((e as ApiError).detail).toBe('Already loaded. Rebuild it.')
+    }
+  })
+
   it('joins a 422 validation list', async () => {
     net.setHandler(() =>
       json(422, {
