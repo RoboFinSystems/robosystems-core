@@ -86,6 +86,7 @@ function formatValidationList(items: unknown[]): string {
 /**
  * Pull `{ detail, code }` out of whatever the SDK resolved as `error`: a
  * FastAPI body (`{ detail }`, `{ detail: { detail, code } }`,
+ * `{ detail: { error, resolution } }`,
  * `{ detail: [...] }`), a plain string, or a thrown `Error`.
  */
 export function extractErrorDetail(error: unknown): {
@@ -114,7 +115,14 @@ export function extractErrorDetail(error: unknown): {
     } else if (Array.isArray(nested.detail)) {
       detail = asString(formatValidationList(nested.detail))
     } else {
-      detail = asString(nested.message)
+      // `{ error, resolution }`: what is wrong, and what to do about it.
+      detail =
+        asString(nested.message) ??
+        asString(
+          [asString(nested.error), asString(nested.resolution)]
+            .filter(Boolean)
+            .join(' ')
+        )
     }
   }
 

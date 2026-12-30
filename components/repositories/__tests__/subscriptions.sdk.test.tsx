@@ -309,7 +309,6 @@ describe('a seat that is held but not in good standing', () => {
   it.each([
     ['past_due', 'Payment failed', true],
     ['unpaid', 'Suspended', false],
-    ['paused', 'Suspended', false],
   ])(
     'keeps a %s seat on both screens, and does not offer it for sale',
     async (status, label, hasAccess) => {
@@ -377,4 +376,40 @@ describe('a seat that is held but not in good standing', () => {
     expect(button('Change Plan')).toBeInTheDocument()
     expect(button('Keep Subscription')).toBeNull()
   })
+
+  it('does not tell a paused seat that a payment failed', async () => {
+    listing(seat({ status: 'paused' }))
+    renderActive()
+    expect(await screen.findByText('Paused')).toBeInTheDocument()
+    expect(screen.getByText(/Contact support/)).toBeInTheDocument()
+    expect(screen.queryByText(/is paid|payment/i)).toBeNull()
+    cleanup()
+
+    render(<BrowseRepositories />)
+    expect(await screen.findByText(/^Paused/)).toBeInTheDocument()
+    expect(screen.queryByText(/payment failed/i)).toBeNull()
+    expect(button(/Subscribe/)).toBeNull()
+  })
+
+  it('does not show a declined checkout as a seat', async () => {
+    listing(seat({ status: 'unpaid', resource_id: '' }))
+    renderActive()
+    expect(await screen.findByText('No subscriptions yet')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['provisioning', ''],
+    ['provisioning', 'sec'],
+    ['pending', 'sec'],
+  ])(
+    'does not sell a second seat while a %s one is set up (repository "%s")',
+    async (status, resource_id) => {
+      listing(seat({ status, resource_id }))
+      render(<BrowseRepositories />)
+      expect(await screen.findByText(/being set up/)).toBeInTheDocument()
+      screen
+        .queryAllByRole('button', { name: /Subscribe|trial|Upgrade/ })
+        .forEach((offer) => expect(offer).toBeDisabled())
+    }
+  )
 })

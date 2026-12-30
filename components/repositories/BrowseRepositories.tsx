@@ -30,7 +30,13 @@ import {
   ModalHeader,
   Spinner,
 } from '../../ui'
-import { heldSeats, seatDate, seatEndsAt, seatState } from './seat-status'
+import {
+  heldSeats,
+  isSettingUp,
+  seatDate,
+  seatEndsAt,
+  seatState,
+} from './seat-status'
 
 // The id field contains the subscription ID.
 // `trial_ends_at` arrived in @robosystems/client 2.37; the peer range starts
@@ -222,9 +228,12 @@ export function BrowseRepositories({
     }
   }
 
-  // Failed payments and cancellations that have not run out included: the API
-  // refuses a second seat beside the first, so Subscribe is not on offer.
+  // Failed payments and cancellations that have not run out included: a second
+  // seat beside the first would be refused, or charged for twice.
   const seats = heldSeats(userSubscriptions)
+  // An order being set up may not name its repository yet, so it holds back
+  // Subscribe on every one that is not already held.
+  const settingUp = isSettingUp(userSubscriptions)
   const getUserSubscription = (repositoryName: string) =>
     seats.find((sub) => sub.resource_id === repositoryName)
 
@@ -411,9 +420,13 @@ export function BrowseRepositories({
                     ? { color: 'failure', label: 'Payment failed' }
                     : state === 'suspended'
                       ? { color: 'failure', label: 'Suspended' }
-                      : state === 'upgrading'
-                        ? { color: 'info', label: 'Changing plan' }
-                        : { color: 'success', label: 'Active' }
+                      : state === 'paused'
+                        ? { color: 'warning', label: 'Paused' }
+                        : state === 'setting_up'
+                          ? { color: 'info', label: 'Setting up' }
+                          : state === 'upgrading'
+                            ? { color: 'info', label: 'Changing plan' }
+                            : { color: 'success', label: 'Active' }
 
             return (
               <Card key={repoType} className="overflow-hidden">
@@ -476,7 +489,20 @@ export function BrowseRepositories({
                           ? 'This subscription is cancelled. Its plan can be changed only if the cancellation is taken back first.'
                           : state === 'upgrading'
                             ? 'A plan change is being applied.'
-                            : 'The last payment failed. The plan can be changed once it is paid.'}
+                            : state === 'paused'
+                              ? 'This subscription is paused. Contact support to resume it.'
+                              : state === 'setting_up'
+                                ? 'This subscription is being set up.'
+                                : 'The last payment failed. The plan can be changed once it is paid.'}
+                      </p>
+                    </Alert>
+                  )}
+
+                  {settingUp && !userSub && (
+                    <Alert color="info" icon={HiInformationCircle}>
+                      <p className="text-sm">
+                        An order is being set up. It appears here when it is
+                        ready.
                       </p>
                     </Alert>
                   )}
@@ -630,6 +656,7 @@ export function BrowseRepositories({
                                   handleSubscribe(repoType, plan.plan)
                                 }
                                 disabled={
+                                  settingUp ||
                                   subscribing === `${repoType}-${plan.plan}`
                                 }
                                 className="w-full"

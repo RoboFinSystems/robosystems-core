@@ -233,7 +233,7 @@ export function ActiveSubscriptions({
 
         const state = seatState(subscription)
         const endsAt = seatEndsAt(subscription)
-        const hasAccess = state !== 'suspended'
+        const hasAccess = state !== 'suspended' && state !== 'setting_up'
 
         return (
           <Card key={subscription.resource_id}>
@@ -282,6 +282,12 @@ export function ActiveSubscriptions({
                   <Badge color="failure" icon={HiExclamationCircle}>
                     Suspended
                   </Badge>
+                ) : state === 'paused' ? (
+                  <Badge color="warning" icon={HiExclamationCircle}>
+                    Paused
+                  </Badge>
+                ) : state === 'setting_up' ? (
+                  <Badge color="info">Setting up</Badge>
                 ) : (
                   <Badge color="success" icon={HiCheckCircle}>
                     {state === 'upgrading' ? 'Changing plan' : 'Active'}
@@ -296,6 +302,14 @@ export function ActiveSubscriptions({
                       ? 'The last payment for this subscription failed. You still have access while it is retried.'
                       : 'Access is suspended until this subscription is paid.'}{' '}
                     An owner of your organization can update the card.
+                  </p>
+                </Alert>
+              )}
+
+              {state === 'paused' && (
+                <Alert color="warning" icon={HiExclamationCircle}>
+                  <p className="text-sm">
+                    This subscription is paused. Contact support to resume it.
                   </p>
                 </Alert>
               )}
@@ -387,17 +401,20 @@ export function ActiveSubscriptions({
                     </Button>
                   )}
 
-                  {onCancel && state !== 'ending' && state !== 'upgrading' && (
-                    <Button
-                      color="failure"
-                      outline
-                      onClick={() => onCancel(subscription)}
-                      className="justify-start"
-                    >
-                      <HiXCircle className="mr-2 h-4 w-4" />
-                      Cancel Subscription
-                    </Button>
-                  )}
+                  {onCancel &&
+                    state !== 'ending' &&
+                    state !== 'upgrading' &&
+                    state !== 'setting_up' && (
+                      <Button
+                        color="failure"
+                        outline
+                        onClick={() => onCancel(subscription)}
+                        className="justify-start"
+                      >
+                        <HiXCircle className="mr-2 h-4 w-4" />
+                        Cancel Subscription
+                      </Button>
+                    )}
                 </div>
               </div>
 
